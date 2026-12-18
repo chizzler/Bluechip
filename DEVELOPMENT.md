@@ -74,15 +74,21 @@ Upstream original, for comparison:
   percentage/coarse `capacity_level` into 0–5 segments (`Commons.Color.accent`,
   or `Commons.Color.urgent` at ≤20% / Low / Critical) and pairs it with the
   driver's `status` (`Charging`, `Full` → `Charged`, `Not charging`).
-- **Connect feedback:** `omarchy-bluetooth-device` ends every `bluetoothctl`
-  call with `|| true`, so its exit code carries no status. Connect and pair run
-  it via a per-attempt `Process` (`sh -c 'setsid "$@" & wait $!'`) so `setsid`
-  protects in-flight pairings across shell restarts while `wait` reports exit.
-  - If the row is still `"connecting"` on exit, a `settle` timer waits 1.5 s
-    for BlueZ to report `Connected`; otherwise it records `"Couldn't pair"` or
-    `"Couldn't connect"` for 6 s and destroys the `Process`.
-  - Known gap: a device that connects and drops again inside that 1.5 s window
-    shows `"Couldn't connect"`.
+- **Device actions:** connect, pair, disconnect and forget run
+  `omarchy-bluetooth <action> -- <mac>`, like the stock widget. The power
+  switch runs `omarchy-bluetooth on|off`, which moves the rfkill soft block
+  via `omarchy-bluetooth-power`. Don't use `omarchy-bluetooth-device`: it
+  swallows every error, and Omarchy 4.6 no longer calls it.
+- **Connect feedback:** `omarchy-bluetooth connect`/`pair` exit 0 only once
+  BlueZ reports the device connected, and exit 1 on any failure. Connect and
+  pair run it via a per-attempt `Process` (`sh -c 'setsid "$@" & wait $!'`) so
+  `setsid` protects in-flight pairings across shell restarts while `wait`
+  passes on the exit code.
+  - Non-zero exit: unless the device is connected anyway, the row shows
+    `"Couldn't pair"` or `"Couldn't connect"` for 6 s.
+  - Zero exit: a `settle` timer gives Quickshell 1.5 s to see `Connected`. If
+    the row is still `"connecting"` after that (the device dropped straight
+    away), it goes back to normal without a failure message.
   - Duplicate clicks while an attempt is running are ignored, and
     `pendingTimeout` (20 s) spares entries whose helper is still running (since
     pairing can take over 40 s).
@@ -118,8 +124,9 @@ An optional path to an older `Panel.qml` demonstrates the original failure.
 
 After Omarchy updates, diff `/usr/share/omarchy/shell/plugins/panels/bluetooth/`
 (`Panel.qml` and `Model.js`) against Bluechip and port relevant changes. Synced
-with Omarchy 4.5.0 (`Commons.Color`, `ShellIpc`, lazy `KeyboardPanel` content,
-`Commons.I18n` strings and `Style.duration` timings).
+with Omarchy 4.6.0 (`Commons.Color`, `ShellIpc`, lazy `KeyboardPanel` content,
+`Commons.I18n` strings, `Style.duration` timings, `Style.heroTitleInset`, and
+the `omarchy-bluetooth` command-line tool).
 
 Strings Bluechip shares with upstream use upstream's `bluetooth.*` keys in
 `/usr/share/omarchy/default/i18n/<code>/shell.json`, so they follow the shell

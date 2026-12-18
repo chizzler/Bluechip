@@ -18,7 +18,7 @@ Panel {
   manageIpc: false
 
   // Address -> "connecting" | "disconnecting" | "forgetting".
-  // The actual Bluetooth sequencing lives in bin/omarchy-bluetooth-device;
+  // The actual Bluetooth sequencing lives in bin/omarchy-bluetooth;
   // this map only keeps the panel responsive while BlueZ catches up.
   property var pendingActions: ({})
 
@@ -44,8 +44,8 @@ Panel {
   property string extrasText: ""
   readonly property string detailsHelper: String(Qt.resolvedUrl("bt-details")).replace(/^file:\/\//, "")
 
-  // Connect/pair feedback. omarchy-bluetooth-device swallows bluetoothctl's
-  // errors, so a failure is read from the device state once the helper exits.
+  // Connect/pair feedback. omarchy-bluetooth exits non-zero when the attempt
+  // fails, and exits 0 only once BlueZ reports the device connected.
   //   runningConnects: address -> true while a helper this instance started runs
   //   failures:        address -> { message } shown on the row
   property var runningConnects: ({})
@@ -324,7 +324,7 @@ Panel {
   }
 
   function deviceCommand(action, address) {
-    return ["omarchy-bluetooth-device", action, address]
+    return ["omarchy-bluetooth", action, "--", address]
   }
 
   function runDeviceAction(device, action, pending) {
@@ -345,16 +345,15 @@ Panel {
     var proc = connectProcess.createObject(root, { address: address, helperAction: action })
     // setsid puts the helper in its own session, so a shell restart (which
     // kills this Process) cannot cut a pairing off halfway. `wait` keeps the
-    // Process alive until the helper exits, which is what onExited reports.
+    // Process alive until the helper exits, and passes on its exit code.
     proc.command = ["sh", "-c", "setsid \"$@\" & wait $!", "sh"].concat(deviceCommand(action, address))
     proc.running = true
   }
 
-  // Called once the grace period after a helper exit is over. A device that
-  // still has not connected failed, unless something else has taken over its
-  // row: success clears the "connecting" mark (syncPendingActions), and so
-  // does any later action such as a forget. Returns the failure entry it
-  // recorded, or null.
+  // Called when the helper exits non-zero. The attempt failed, unless the
+  // device connected anyway or something else has taken over its row: success
+  // clears the "connecting" mark (syncPendingActions), and so does any later
+  // action such as a forget. Returns the failure entry it recorded, or null.
   function failConnect(address, action) {
     var dev = deviceForAddress(address)
     if (!dev || dev.connected || runningConnects[address]) return null
@@ -585,7 +584,7 @@ Panel {
 
   // 'x' forgets remembered devices, after confirmation. For connected devices
   // this first disconnects, then removes the BlueZ pairing record via
-  // omarchy-bluetooth-device.
+  // omarchy-bluetooth.
   function deleteSelected() {
     if (focusSection !== "known" && focusSection !== "connected") return
     var dev = deviceAt(focusSection, selectedIndex)
@@ -822,8 +821,11 @@ Panel {
   }
 
   // One helper run per connect or pair; see connectDevice. The object lives on
-  // after the helper exits: settle waits out the grace period for BlueZ to
-  // report Connected, then, if the attempt failed, how long the message shows.
+  // after the helper exits, for settle:
+  //   - on failure, settle times how long the message shows;
+  //   - on success, it gives Quickshell connectGraceMs to see Connected. A row
+  //     still marked "connecting" after that (the device dropped straight
+  //     away) goes back to normal without a failure message.
   Component {
     id: connectProcess
     Process {
@@ -835,20 +837,27 @@ Panel {
       property Timer settle: Timer {
         interval: root.connectGraceMs
         onTriggered: {
-          if (!attempt.failure) {
-            attempt.failure = root.failConnect(attempt.address, attempt.helperAction)
-            if (attempt.failure) { interval = root.failureShowMs; start(); return }
-          } else {
+          if (attempt.failure) {
             root.clearFailure(attempt.address, attempt.failure)
+          } else if (root.pendingAction(attempt.address) === "connecting") {
+            var dev = root.deviceForAddress(attempt.address)
+            if (!dev || !dev.connected) root.setPendingAction(attempt.address, "")
           }
           attempt.destroy()
         }
       }
 
-      onExited: {
+      onExited: function(exitCode, exitStatus) {
         root.runningConnects = Model.withEntry(root.runningConnects, address, null)
-        if (root.pendingAction(address) === "connecting") settle.start()
-        else destroy()
+        if (exitCode !== 0) {
+          failure = root.failConnect(address, helperAction)
+          if (failure) { settle.interval = root.failureShowMs; settle.start() }
+          else destroy()
+        } else if (root.pendingAction(address) === "connecting") {
+          settle.start()
+        } else {
+          destroy()
+        }
       }
     }
   }
@@ -919,8 +928,9 @@ Panel {
   }
 
   // Not adapter.enabled: that writes BlueZ's Powered, which nothing persists, so
-  // the adapter came back on at the next boot. omarchy-bluetooth-power moves the
-  // rfkill soft block instead, which systemd-rfkill restores across reboots.
+  // the adapter came back on at the next boot. omarchy-bluetooth delegates to
+  // omarchy-bluetooth-power, which moves the rfkill soft block instead, and
+  // systemd-rfkill restores that across reboots.
   // Powered still follows the block, so the switch and icon read it as before.
   //
   // Asking for a direction rather than a toggle: the helper runs detached and the
@@ -928,7 +938,7 @@ Panel {
   // would re-read the old state and undo the first.
   function toggleBluetooth() {
     if (!adapter) return
-    Quickshell.execDetached(["omarchy-bluetooth-power", adapter.enabled ? "off" : "on"])
+    Quickshell.execDetached(["omarchy-bluetooth", adapter.enabled ? "off" : "on"])
   }
 
   ShellIpc {
@@ -1037,7 +1047,7 @@ Panel {
           Column {
             id: heroLabels
             anchors.left: heroIcon.right
-            anchors.leftMargin: Style.space(14)
+            anchors.leftMargin: Style.heroTitleInset(heroIcon.width)
             anchors.right: parent.right
             anchors.rightMargin: powerSwitch.visible ? powerSwitch.width + Style.space(12) : 0
             anchors.verticalCenter: parent.verticalCenter

@@ -46,7 +46,7 @@ follows your theme, and sits in the same place in the bar.
 
 ## Requirements
 
-- Omarchy 4 (Quattro)
+- Omarchy 4.6 or later (for the `omarchy-bluetooth` command)
 - `bluez-utils` (`bluetoothctl`) and `jq`, both installed on Omarchy by
   default
 
