@@ -85,10 +85,12 @@ Upstream original, for comparison:
   `setsid` protects in-flight pairings across shell restarts while `wait`
   passes on the exit code.
   - Non-zero exit: unless the device is connected anyway, the row shows
-    `"Couldn't pair"` or `"Couldn't connect"` for 6 s.
-  - Zero exit: a `settle` timer gives Quickshell 1.5 s to see `Connected`. If
-    the row is still `"connecting"` after that (the device dropped straight
-    away), it goes back to normal without a failure message.
+    `"Couldn't pair"` or `"Couldn't connect"` for 6 s, timed by the
+    `Process`'s `expiry` timer.
+  - Zero exit: the `Process` goes at once. `syncPendingActions` clears
+    `"connecting"` and switches audio when BlueZ reports `Connected`. If the
+    device dropped straight away, `pendingTimeout` clears the mark within
+    20 s, with no failure message.
   - Duplicate clicks while an attempt is running are ignored, and
     `pendingTimeout` (20 s) spares entries whose helper is still running (since
     pairing can take over 40 s).

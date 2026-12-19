@@ -50,7 +50,6 @@ Panel {
   //   failures:        address -> { message } shown on the row
   property var runningConnects: ({})
   property var failures: ({})
-  readonly property int connectGraceMs: 1500
   readonly property int failureShowMs: 6000
 
   // Device the forget dialog is asking about: { address, label }, or null.
@@ -95,21 +94,14 @@ Panel {
   }
 
   property int phraseIndex: 0
-  readonly property var activePhrases: [
-    Commons.I18n.t("bluetooth.phrase1"),
-    Commons.I18n.t("bluetooth.phrase2"),
-    Commons.I18n.t("bluetooth.phrase3"),
-    Commons.I18n.t("bluetooth.phrase4"),
-    Commons.I18n.t("bluetooth.phrase5"),
-    Commons.I18n.t("bluetooth.phrase6"),
-    Commons.I18n.t("bluetooth.phrase7"),
-    Commons.I18n.t("bluetooth.phrase8")
-  ]
+  // Upstream's bluetooth.phrase1 … phrase8, looked up one at a time so closed
+  // panels on other monitors don't translate all eight at startup.
+  readonly property int phraseCount: 8
   readonly property bool rotatingPhrases: adapter && adapter.enabled
   readonly property string heroStatusText: {
     if (!adapter) return Commons.I18n.t("bluetooth.noAdapter")
     if (!adapter.enabled) return Commons.I18n.t("bluetooth.turnedOff")
-    return activePhrases[phraseIndex % activePhrases.length]
+    return Commons.I18n.t("bluetooth.phrase" + (phraseIndex % phraseCount + 1))
   }
 
   // Single cursor model shared by keyboard and mouse. Sections:
@@ -356,7 +348,7 @@ Panel {
   // action such as a forget. Returns the failure entry it recorded, or null.
   function failConnect(address, action) {
     var dev = deviceForAddress(address)
-    if (!dev || dev.connected || runningConnects[address]) return null
+    if (!dev || dev.connected) return null
     if (pendingAction(address) !== "connecting") return null
     setPendingAction(address, "")
     var entry = { message: action === "pair" && !(dev.paired || dev.bonded) ? "Couldn't pair" : "Couldn't connect" }
@@ -820,12 +812,11 @@ Panel {
     }
   }
 
-  // One helper run per connect or pair; see connectDevice. The object lives on
-  // after the helper exits, for settle:
-  //   - on failure, settle times how long the message shows;
-  //   - on success, it gives Quickshell connectGraceMs to see Connected. A row
-  //     still marked "connecting" after that (the device dropped straight
-  //     away) goes back to normal without a failure message.
+  // One helper run per connect or pair; see connectDevice. After a failure the
+  // object lives on for failureShowMs, how long the row shows the message. On
+  // success it goes at once: syncPendingActions clears "connecting" (and
+  // switches audio) when BlueZ reports Connected, and pendingTimeout clears it
+  // if the device dropped straight away.
   Component {
     id: connectProcess
     Process {
@@ -834,30 +825,19 @@ Panel {
       property string helperAction: ""
       property var failure: null
 
-      property Timer settle: Timer {
-        interval: root.connectGraceMs
+      property Timer expiry: Timer {
+        interval: root.failureShowMs
         onTriggered: {
-          if (attempt.failure) {
-            root.clearFailure(attempt.address, attempt.failure)
-          } else if (root.pendingAction(attempt.address) === "connecting") {
-            var dev = root.deviceForAddress(attempt.address)
-            if (!dev || !dev.connected) root.setPendingAction(attempt.address, "")
-          }
+          root.clearFailure(attempt.address, attempt.failure)
           attempt.destroy()
         }
       }
 
       onExited: function(exitCode, exitStatus) {
         root.runningConnects = Model.withEntry(root.runningConnects, address, null)
-        if (exitCode !== 0) {
-          failure = root.failConnect(address, helperAction)
-          if (failure) { settle.interval = root.failureShowMs; settle.start() }
-          else destroy()
-        } else if (root.pendingAction(address) === "connecting") {
-          settle.start()
-        } else {
-          destroy()
-        }
+        if (exitCode !== 0) failure = root.failConnect(address, helperAction)
+        if (failure) expiry.start()
+        else destroy()
       }
     }
   }
@@ -909,7 +889,7 @@ Panel {
       to: 0.0; duration: Style.duration(150); easing.type: Easing.OutCubic
     }
     ScriptAction {
-      script: root.phraseIndex = (root.phraseIndex + 1) % root.activePhrases.length
+      script: root.phraseIndex = (root.phraseIndex + 1) % root.phraseCount
     }
     PropertyAnimation {
       target: panel.loadedContent ? panel.loadedContent.heroStatus : null; property: "opacity"

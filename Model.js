@@ -168,8 +168,8 @@ var chargeStates = { "Charging": "Charging", "Full": "Charged", "Not charging": 
 // Gauge model for a row: { segments 0-5, low, label, state, charging }, or
 // null when nothing reports a battery. Percentages fill one segment per 20%.
 // The driver's status still applies when BlueZ supplies the percentage.
-// QML passes Commons.I18n.formatNumber so the percentage uses the shell
-// language's digits; without it the digits are plain.
+// formatNumber is Commons.I18n.formatNumber, so the percentage uses the
+// shell language's digits.
 function batteryLevel(row, extra, formatNumber) {
   var b = extra && extra.battery
   var pct = null
@@ -180,7 +180,7 @@ function batteryLevel(row, extra, formatNumber) {
 
   if (pct !== null) {
     pct = Math.max(0, Math.min(100, pct))
-    level = { segments: Math.ceil(pct / 20), low: pct <= 20, label: (typeof formatNumber === "function" ? formatNumber(pct) : String(pct)) + "%" }
+    level = { segments: Math.ceil(pct / 20), low: pct <= 20, label: formatNumber(pct) + "%" }
   } else {
     var key = b ? String(b.level || "").toLowerCase() : ""
     if (!levelSegments[key]) return null
