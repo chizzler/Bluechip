@@ -96,19 +96,19 @@ Panel {
 
   property int phraseIndex: 0
   readonly property var activePhrases: [
-    "Untangling wires",
-    "Streaming vikings",
-    "Pairing mysteries",
-    "Herding headsets",
-    "Taming radios",
-    "Summoning speakers",
-    "Wrangling codecs",
-    "Polishing packets"
+    Commons.I18n.t("bluetooth.phrase1"),
+    Commons.I18n.t("bluetooth.phrase2"),
+    Commons.I18n.t("bluetooth.phrase3"),
+    Commons.I18n.t("bluetooth.phrase4"),
+    Commons.I18n.t("bluetooth.phrase5"),
+    Commons.I18n.t("bluetooth.phrase6"),
+    Commons.I18n.t("bluetooth.phrase7"),
+    Commons.I18n.t("bluetooth.phrase8")
   ]
   readonly property bool rotatingPhrases: adapter && adapter.enabled
   readonly property string heroStatusText: {
-    if (!adapter) return "No adapter"
-    if (!adapter.enabled) return "Turned Off"
+    if (!adapter) return Commons.I18n.t("bluetooth.noAdapter")
+    if (!adapter.enabled) return Commons.I18n.t("bluetooth.turnedOff")
     return activePhrases[phraseIndex % activePhrases.length]
   }
 
@@ -133,7 +133,7 @@ Panel {
   // sits above the device sections so the adapter can be toggled by keyboard
   // even when it is off and no device rows exist.
   readonly property bool headerHasCursor: cursorActive && focusSection === "header"
-  readonly property string toggleHint: root.adapter && root.adapter.enabled ? "Turn Bluetooth off" : "Turn Bluetooth on"
+  readonly property string toggleHint: root.adapter && root.adapter.enabled ? Commons.I18n.t("bluetooth.turnOff") : Commons.I18n.t("bluetooth.turnOn")
 
   readonly property color hoverFill: bar
     ? Style.hoverFillFor(bar.foreground, Commons.Color.accent)
@@ -212,16 +212,15 @@ Panel {
 
     var connectedRows = []
     for (var i = 0; i < connectedDevices.length; i++)
-      connectedRows.push(Model.deviceRow(connectedDevices[i], "connected", i, "", false))
+      connectedRows.push(Model.deviceRow(connectedDevices[i], "connected", i, false))
     syncRowModel(connectedModel, connectedRows)
 
     var scrollRows = []
     for (var k = 0; k < knownDevices.length; k++)
-      scrollRows.push(Model.deviceRow(knownDevices[k], "known", k, k === 0 ? "PAIRED" : "", false))
+      scrollRows.push(Model.deviceRow(knownDevices[k], "known", k, false))
     if (sectionVisible("discovered")) {
       for (var d = 0; d < discoveredDevices.length; d++) {
-        var title = d === 0 ? "AVAILABLE" : ""
-        scrollRows.push(Model.deviceRow(discoveredDevices[d], "discovered", d, title, scrollRows.length > 0 && title !== ""))
+        scrollRows.push(Model.deviceRow(discoveredDevices[d], "discovered", d, scrollRows.length > 0 && d === 0))
       }
     }
     syncRowModel(scrollModel, scrollRows)
@@ -898,14 +897,14 @@ Panel {
     id: phraseSwap
     PropertyAnimation {
       target: panel.loadedContent ? panel.loadedContent.heroStatus : null; property: "opacity"
-      to: 0.0; duration: 180; easing.type: Easing.OutQuad
+      to: 0.0; duration: Style.duration(150); easing.type: Easing.OutCubic
     }
     ScriptAction {
       script: root.phraseIndex = (root.phraseIndex + 1) % root.activePhrases.length
     }
     PropertyAnimation {
       target: panel.loadedContent ? panel.loadedContent.heroStatus : null; property: "opacity"
-      to: 1.0; duration: 260; easing.type: Easing.InQuad
+      to: 1.0; duration: Style.duration(200); easing.type: Easing.OutCubic
     }
   }
 
@@ -1045,7 +1044,7 @@ Panel {
             spacing: Style.space(2)
 
             Text {
-              text: "Bluetooth"
+              text: Commons.I18n.t("bluetooth.title")
               textFormat: Text.PlainText
               color: root.bar.foreground
               font.family: root.bar.fontFamily
@@ -1083,7 +1082,7 @@ Panel {
           spacing: Style.space(10)
 
           PanelSectionHeader {
-            text: "CONNECTED"
+            text: Commons.I18n.t("bluetooth.connected")
             foreground: root.bar.foreground
             fontFamily: root.bar.fontFamily
           }
@@ -1146,9 +1145,9 @@ Panel {
               }
 
               PanelSectionHeader {
-                visible: model.sectionTitle !== ""
+                visible: model.indexInSection === 0
                 height: visible ? implicitHeight : 0
-                text: model.sectionTitle
+                text: model.section === "known" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
                 foreground: root.bar.foreground
                 fontFamily: root.bar.fontFamily
               }
@@ -1167,9 +1166,9 @@ Panel {
         Text {
           textFormat: Text.PlainText
           visible: connectedModel.count === 0 && scrollModel.count === 0
-          text: !root.adapter ? "No Bluetooth adapter"
-              : !root.adapter.enabled ? "Turn Bluetooth on to scan"
-              : "Scanning for devices…"
+          text: !root.adapter ? Commons.I18n.t("bluetooth.noBluetoothAdapter")
+              : !root.adapter.enabled ? Commons.I18n.t("bluetooth.turnOnToScan")
+              : Commons.I18n.t("bluetooth.scanning")
           color: Qt.darker(root.bar.foreground, 1.5)
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
@@ -1201,7 +1200,7 @@ Panel {
             message: root.forgetTarget
               ? "Forget " + root.forgetTarget.label + "? You'll need to pair it again to use it."
               : ""
-            confirmText: "Forget"
+            confirmText: Commons.I18n.t("bluetooth.forget")
             foreground: root.bar.foreground
             fontFamily: root.bar.fontFamily
             onCanceled: root.cancelForget()
@@ -1237,14 +1236,14 @@ Panel {
     readonly property bool isConnected: dev && dev.connected
     // Battery gauge model; null hides the gauge and falls back to text status.
     readonly property var battery: isConnected && action === "" && devState !== 2
-      ? Model.batteryLevel(dev, root.extraFor(dev.address)) : null
+      ? Model.batteryLevel(dev, root.extraFor(dev.address), Commons.I18n.formatNumber) : null
     readonly property int devState: dev && dev.state !== undefined ? dev.state : -1
     readonly property string action: root.pendingAction(dev ? dev.address : "")
     readonly property string actionTooltip: {
       if (!dev) return ""
-      if (isConnected) return "Disconnect"
-      if (isDiscovered) return "Pair"
-      return "Connect"
+      if (isConnected) return Commons.I18n.t("bluetooth.disconnect")
+      if (isDiscovered) return Commons.I18n.t("bluetooth.pair")
+      return Commons.I18n.t("bluetooth.connect")
     }
 
     readonly property bool rowSelected: root.cursorActive && root.focusSection === sectionName && root.selectedIndex === rowIndex
@@ -1261,13 +1260,13 @@ Panel {
 
     readonly property string statusText: {
       if (!dev) return ""
-      if (action === "forgetting") return "Forgetting…"
-      if (action === "disconnecting" || devState === 2) return "Disconnecting…"
+      if (action === "forgetting") return Commons.I18n.t("bluetooth.forgetting")
+      if (action === "disconnecting" || devState === 2) return Commons.I18n.t("bluetooth.disconnecting")
       if (isConnected) {
         if (battery) return ""
-        return sectionName === "connected" ? "" : "Connected"
+        return sectionName === "connected" ? "" : Commons.I18n.t("bluetooth.connectedStatus")
       }
-      if (action === "connecting" || devState === 3 || dev.pairing === true) return "Connecting…"
+      if (action === "connecting" || devState === 3 || dev.pairing === true) return Commons.I18n.t("bluetooth.connecting")
       if (failure !== "") return failure
       return ""
     }
@@ -1349,7 +1348,7 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
-          text: root.deviceLabel(row.dev) || "Device"
+          text: root.deviceLabel(row.dev) || Commons.I18n.t("bluetooth.device")
           color: root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.body
@@ -1403,7 +1402,7 @@ Panel {
         id: forgetBtn
         visible: row.showForgetButton
         iconText: "󰅙"
-        tooltipText: "Forget"
+        tooltipText: Commons.I18n.t("bluetooth.forget")
         foreground: root.bar.foreground
         hoverColor: root.bar.foreground
         fontFamily: root.bar.fontFamily
@@ -1514,7 +1513,7 @@ Panel {
 
     readonly property var facts: {
       if (!dev) return []
-      var battery = Model.batteryLabel(Model.batteryLevel(dev, extra))
+      var battery = Model.batteryLabel(Model.batteryLevel(dev, extra, Commons.I18n.formatNumber))
       var status = dev.connected ? "Connected" : (dev.paired || dev.bonded ? "Paired" : "Not paired")
       var list = [
         ["Type", Model.deviceType(dev.icon)],

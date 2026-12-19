@@ -118,5 +118,14 @@ An optional path to an older `Panel.qml` demonstrates the original failure.
 
 After Omarchy updates, diff `/usr/share/omarchy/shell/plugins/panels/bluetooth/`
 (`Panel.qml` and `Model.js`) against Bluechip and port relevant changes. Synced
-with Omarchy 4.0.6 (`Commons.Color`, `ShellIpc`, and lazy `KeyboardPanel`
-content).
+with Omarchy 4.5.0 (`Commons.Color`, `ShellIpc`, lazy `KeyboardPanel` content,
+`Commons.I18n` strings and `Style.duration` timings).
+
+Strings Bluechip shares with upstream use upstream's `bluetooth.*` keys in
+`/usr/share/omarchy/default/i18n/<code>/shell.json`, so they follow the shell
+language. Bluechip's own strings (details card, rename, switches, battery
+states) stay English for now. To translate them, ship `i18n/en.json` (plus
+other languages) and read it through `Commons.Translations { directory:
+Qt.resolvedUrl("i18n") }`, which follows the same language setting.
+Wrap every animation duration in `Style.duration(ms)`, so `omarchy toggle
+animations` turns it off.
